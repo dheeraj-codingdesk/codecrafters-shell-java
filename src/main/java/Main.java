@@ -432,10 +432,23 @@ public class Main {
                     else System.err.println("cd: " + args.get(0) + ": No such file or directory");
                 }
                 case "jobs" -> {
+                    List<Integer> doneIds = new ArrayList<>();
                     for (var e : jobTable.entrySet()) {
                         Job j = e.getValue();
-                        String status = j.proc().isAlive() ? "Running" : "Done";
-                        System.out.printf("[%d]%c  %-24s%s &%n", j.id(), jobMarker(j.id()), status, j.cmd());
+                        boolean alive = j.proc().isAlive();
+                        String status = alive ? "Running" : "Done";
+                        String suffix = alive ? " &" : "";
+                        System.out.printf("[%d]%c  %-24s%s%s%n", j.id(), jobMarker(j.id()), status, j.cmd(), suffix);
+                        if (!alive) doneIds.add(j.id());
+                    }
+                    for (int did : doneIds) {
+                        jobTable.remove(did);
+                        if (did == currentJobId) {
+                            currentJobId = (prevJobId != 0 && jobTable.containsKey(prevJobId)) ? prevJobId : 0;
+                            prevJobId = 0;
+                        } else if (did == prevJobId) {
+                            prevJobId = 0;
+                        }
                     }
                 }
             }
