@@ -180,9 +180,7 @@ public class Main {
         if (exe == null) { System.err.println(name + ": command not found"); return; }
 
         ProcessBuilder pb = new ProcessBuilder();
-        List<String> fullArgs = new ArrayList<>();
-        fullArgs.add(exe);
-        fullArgs.addAll(cmd.args.subList(1, cmd.args.size()));
+        List<String> fullArgs = new ArrayList<>(cmd.args);
         pb.command(fullArgs);
         pb.directory(new File(cwd));
         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
@@ -307,9 +305,7 @@ public class Main {
                 }
 
                 ProcessBuilder pb = new ProcessBuilder();
-                List<String> fullArgs = new ArrayList<>();
-                fullArgs.add(exe);
-                fullArgs.addAll(cmd.args.subList(1, cmd.args.size()));
+                List<String> fullArgs = new ArrayList<>(cmd.args);
                 pb.command(fullArgs);
                 pb.directory(new File(cwd));
 
