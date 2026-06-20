@@ -474,8 +474,36 @@ public class Main {
         }
         if (cmds.isEmpty()) return;
 
-        byte[] data = null;
+        boolean allExternal = cmds.stream().noneMatch(c -> BUILTINS.contains(c.args.get(0)));
+        if (allExternal) {
+            List<ProcessBuilder> pbs = new ArrayList<>();
+            for (int i = 0; i < cmds.size(); i++) {
+                Cmd cmd = cmds.get(i);
+                String exe = findExe(cmd.args.get(0));
+                if (exe == null) { System.err.println(cmd.args.get(0) + ": command not found"); return; }
+                ProcessBuilder pb = new ProcessBuilder(cmd.args);
+                pb.directory(new File(cwd));
+                if (i == 0) pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                boolean isLast = (i == cmds.size() - 1);
+                if (isLast) {
+                    if (cmd.stdoutFile != null)
+                        pb.redirectOutput(cmd.stdoutAppend ? ProcessBuilder.Redirect.appendTo(resolveFile(cmd.stdoutFile)) : ProcessBuilder.Redirect.to(resolveFile(cmd.stdoutFile)));
+                    else pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    if (cmd.stderrFile != null)
+                        pb.redirectError(cmd.stderrAppend ? ProcessBuilder.Redirect.appendTo(resolveFile(cmd.stderrFile)) : ProcessBuilder.Redirect.to(resolveFile(cmd.stderrFile)));
+                    else pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                } else {
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                }
+                pbs.add(pb);
+            }
+            List<Process> procs = ProcessBuilder.startPipeline(pbs);
+            procs.get(procs.size() - 1).waitFor();
+            for (Process p : procs) if (p.isAlive()) p.destroyForcibly();
+            return;
+        }
 
+        byte[] data = null;
         for (int i = 0; i < cmds.size(); i++) {
             Cmd cmd = cmds.get(i);
             boolean isLast = (i == cmds.size() - 1);
@@ -483,65 +511,44 @@ public class Main {
 
             if (BUILTINS.contains(cmd.args.get(0))) {
                 if (isLast) {
+                    if (data != null) System.out.write(data);
                     runBuiltin(cmd, System.out, System.err);
                 } else {
                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
                     PrintStream ps = new PrintStream(baos);
+                    if (data != null) ps.write(data);
                     runBuiltin(cmd, ps, System.err);
                     ps.flush();
                     data = baos.toByteArray();
                 }
             } else {
                 String exe = findExe(cmd.args.get(0));
-                if (exe == null) {
-                    System.err.println(cmd.args.get(0) + ": command not found");
-                    data = new byte[0];
-                    continue;
-                }
-
-                ProcessBuilder pb = new ProcessBuilder();
-                List<String> fullArgs = new ArrayList<>(cmd.args);
-                pb.command(fullArgs);
+                if (exe == null) { System.err.println(cmd.args.get(0) + ": command not found"); data = new byte[0]; continue; }
+                ProcessBuilder pb = new ProcessBuilder(cmd.args);
                 pb.directory(new File(cwd));
-
                 pb.redirectInput(isFirst ? ProcessBuilder.Redirect.INHERIT : ProcessBuilder.Redirect.PIPE);
-
                 if (isLast) {
                     if (cmd.stdoutFile != null)
-                        pb.redirectOutput(cmd.stdoutAppend
-                            ? ProcessBuilder.Redirect.appendTo(resolveFile(cmd.stdoutFile))
-                            : ProcessBuilder.Redirect.to(resolveFile(cmd.stdoutFile)));
+                        pb.redirectOutput(cmd.stdoutAppend ? ProcessBuilder.Redirect.appendTo(resolveFile(cmd.stdoutFile)) : ProcessBuilder.Redirect.to(resolveFile(cmd.stdoutFile)));
                     else pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-
                     if (cmd.stderrFile != null)
-                        pb.redirectError(cmd.stderrAppend
-                            ? ProcessBuilder.Redirect.appendTo(resolveFile(cmd.stderrFile))
-                            : ProcessBuilder.Redirect.to(resolveFile(cmd.stderrFile)));
+                        pb.redirectError(cmd.stderrAppend ? ProcessBuilder.Redirect.appendTo(resolveFile(cmd.stderrFile)) : ProcessBuilder.Redirect.to(resolveFile(cmd.stderrFile)));
                     else pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                 } else {
                     pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                 }
-
                 Process proc = pb.start();
-
                 if (!isFirst && data != null) {
                     final byte[] feedData = data;
                     Thread feeder = new Thread(() -> {
-                        try (OutputStream os = proc.getOutputStream()) {
-                            os.write(feedData);
-                        } catch (IOException ignored) {}
+                        try (OutputStream os = proc.getOutputStream()) { os.write(feedData); } catch (IOException ignored) {}
                     });
                     feeder.start();
                     feeder.join();
                 }
-
-                if (isLast) {
-                    proc.waitFor();
-                } else {
-                    data = proc.getInputStream().readAllBytes();
-                    proc.waitFor();
-                }
+                if (isLast) { proc.waitFor(); }
+                else { data = proc.getInputStream().readAllBytes(); proc.waitFor(); }
             }
         }
     }
