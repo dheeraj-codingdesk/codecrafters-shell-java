@@ -28,9 +28,6 @@ public class Main {
         boolean prevWasTab = false;
         outer:
         while (true) {
-            if (!jobTable.isEmpty()) {
-                try { Thread.sleep(50); } catch (InterruptedException ignored) {}
-            }
             reapJobs();
             System.out.print("$ ");
             System.out.flush();
@@ -204,7 +201,12 @@ public class Main {
         for (int i = 0; i < n; i++) {
             int id = ids.get(i);
             Job j = jobTable.get(id);
-            if (!j.proc().isAlive()) {
+            boolean done = !j.proc().isAlive();
+            if (!done) {
+                try { done = j.proc().waitFor(100, java.util.concurrent.TimeUnit.MILLISECONDS); }
+                catch (InterruptedException ignored) {}
+            }
+            if (done) {
                 char marker = (i == n - 1) ? '+' : (i == n - 2) ? '-' : ' ';
                 System.out.printf("[%d]%c  %-24s%s%n", id, marker, "Done", j.cmd());
                 System.out.flush();
@@ -447,6 +449,10 @@ public class Main {
                         int id = ids.get(i);
                         Job j = jobTable.get(id);
                         boolean alive = j.proc().isAlive();
+                        if (alive) {
+                            try { alive = !j.proc().waitFor(100, java.util.concurrent.TimeUnit.MILLISECONDS); }
+                            catch (InterruptedException ignored) {}
+                        }
                         String status = alive ? "Running" : "Done";
                         String suffix = alive ? " &" : "";
                         char marker = (i == n - 1) ? '+' : (i == n - 2) ? '-' : ' ';
