@@ -245,11 +245,13 @@ public class Main {
                 case "pwd" -> System.out.println(cwd);
                 case "cd" -> {
                     String target;
+                    String home = System.getenv("HOME");
+                    if (home == null) home = System.getProperty("user.home");
                     if (args.isEmpty() || args.get(0).equals("~")) {
-                        target = System.getProperty("user.home");
+                        target = home;
                     } else {
                         target = args.get(0);
-                        if (target.startsWith("~/")) target = System.getProperty("user.home") + target.substring(1);
+                        if (target.startsWith("~/")) target = home + target.substring(1);
                     }
                     Path p = Paths.get(cwd).resolve(target).normalize();
                     if (Files.isDirectory(p)) cwd = p.toString();
