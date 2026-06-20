@@ -17,180 +17,37 @@ public class Main {
         for (int i = 1; ; i++) if (!jobTable.containsKey(i)) return i;
     }
 
-    static char jobMarker(int id) {
-        return id == currentJobId ? '+' : id == prevJobId ? '-' : ' ';
-    }
-
     public static void main(String[] args) throws Exception {
-        setRawMode(true);
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> setRawMode(false)));
-        InputStream stdin = System.in;
-        boolean prevWasTab = false;
-        outer:
+        try {
+            new ProcessBuilder("stty", "-echo")
+                .redirectInput(ProcessBuilder.Redirect.INHERIT)
+                .redirectOutput(new File("/dev/null"))
+                .redirectError(new File("/dev/null"))
+                .start().waitFor();
+        } catch (Exception ignored) {}
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                new ProcessBuilder("stty", "echo")
+                    .redirectInput(ProcessBuilder.Redirect.INHERIT)
+                    .redirectOutput(new File("/dev/null"))
+                    .redirectError(new File("/dev/null"))
+                    .start().waitFor();
+            } catch (Exception ignored) {}
+        }));
+
+        BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
         while (true) {
             reapJobs();
             System.out.print("$ ");
             System.out.flush();
-            StringBuilder buf = new StringBuilder();
-            while (true) {
-                int ch = stdin.read();
-                if (ch < 0) break outer;
-                if (ch == '\r' || ch == '\n') {
-                    System.out.print('\n');
-                    System.out.flush();
-                    prevWasTab = false;
-                    break;
-                } else if (ch == '\t') {
-                    doTabComplete(buf, prevWasTab);
-                    prevWasTab = true;
-                    continue;
-                } else if (ch == 127 || ch == '\b') {
-                    if (buf.length() > 0) {
-                        buf.deleteCharAt(buf.length() - 1);
-                        System.out.print("\b \b");
-                        System.out.flush();
-                    }
-                } else if (ch == 3) {
-                    System.out.print("^C\n");
-                    System.out.flush();
-                    buf.setLength(0);
-                    break;
-                } else if (ch == 4) {
-                    if (buf.length() == 0) break outer;
-                } else if (ch == 27) {
-                    int n = stdin.read();
-                    if (n == '[') stdin.read();
-                } else if (ch >= 32) {
-                    buf.append((char) ch);
-                    System.out.print((char) ch);
-                    System.out.flush();
-                }
-                prevWasTab = false;
-            }
-            String line = buf.toString().trim();
+            String line = br.readLine();
+            if (line == null) break;
+            System.out.println(line);
+            System.out.flush();
+            line = line.trim();
             if (line.isEmpty()) continue;
             execute(line);
         }
-    }
-
-    static void setRawMode(boolean raw) {
-        try {
-            ProcessBuilder pb = raw
-                ? new ProcessBuilder("stty", "-echo", "-icanon", "min", "1", "time", "0")
-                : new ProcessBuilder("stty", "sane");
-            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-            pb.redirectOutput(new File("/dev/null"));
-            pb.redirectError(new File("/dev/null"));
-            pb.start().waitFor();
-        } catch (Exception ignored) {}
-    }
-
-    static void doTabComplete(StringBuilder buf, boolean prevWasTab) {
-        String line = buf.toString();
-        int spaceIdx = line.lastIndexOf(' ');
-        String prefix = spaceIdx < 0 ? line : line.substring(spaceIdx + 1);
-        String before = spaceIdx < 0 ? "" : line.substring(0, spaceIdx + 1);
-        boolean isCommand = before.trim().isEmpty();
-
-        List<String> completions = isCommand ? getCommandCompletions(prefix) : getPathCompletions(prefix);
-
-        if (completions.isEmpty()) {
-            System.out.print("\007");
-            System.out.flush();
-            return;
-        }
-
-        if (completions.size() == 1) {
-            String full = completions.get(0);
-            String remaining = full.substring(prefix.length());
-            File cf = new File(full);
-            if (!cf.isAbsolute()) cf = new File(cwd, full);
-            String suffix = remaining + (cf.isDirectory() ? "/" : " ");
-            buf.append(suffix);
-            System.out.print(suffix);
-            System.out.flush();
-            return;
-        }
-
-        String lcp = longestCommonPrefix(completions);
-        if (lcp.length() > prefix.length()) {
-            String suffix = lcp.substring(prefix.length());
-            buf.append(suffix);
-            System.out.print(suffix);
-            System.out.flush();
-        } else if (prevWasTab) {
-            System.out.print('\n');
-            for (String c : completions) {
-                File cf = new File(c);
-                if (!cf.isAbsolute()) cf = new File(cwd, c);
-                System.out.print(c + (cf.isDirectory() ? "/" : "") + "  ");
-            }
-            System.out.print("\n$ " + buf.toString());
-            System.out.flush();
-        } else {
-            System.out.print("\007");
-            System.out.flush();
-        }
-    }
-
-    static List<String> getCommandCompletions(String prefix) {
-        TreeSet<String> results = new TreeSet<>();
-        for (String b : BUILTINS) {
-            if (b.startsWith(prefix)) results.add(b);
-        }
-        String path = System.getenv("PATH");
-        if (path != null) {
-            for (String dir : path.split(File.pathSeparator)) {
-                File d = new File(dir);
-                if (d.isDirectory()) {
-                    String[] files = d.list();
-                    if (files != null) {
-                        for (String f : files) {
-                            if (f.startsWith(prefix) && new File(d, f).canExecute()) results.add(f);
-                        }
-                    }
-                }
-            }
-        }
-        return new ArrayList<>(results);
-    }
-
-    static List<String> getPathCompletions(String prefix) {
-        List<String> results = new ArrayList<>();
-        File base;
-        String namePrefix;
-        if (prefix.contains("/")) {
-            int lastSlash = prefix.lastIndexOf('/');
-            String dirPart = prefix.substring(0, lastSlash + 1);
-            namePrefix = prefix.substring(lastSlash + 1);
-            File dirFile = new File(dirPart);
-            base = dirFile.isAbsolute() ? dirFile : new File(cwd, dirPart);
-        } else {
-            base = new File(cwd);
-            namePrefix = prefix;
-        }
-        String[] files = base.list();
-        if (files != null) {
-            String dirPart = prefix.contains("/") ? prefix.substring(0, prefix.lastIndexOf('/') + 1) : "";
-            for (String f : files) {
-                if (f.startsWith(namePrefix)) results.add(dirPart + f);
-            }
-        }
-        Collections.sort(results);
-        return results;
-    }
-
-    static String longestCommonPrefix(List<String> strs) {
-        if (strs.isEmpty()) return "";
-        String first = strs.get(0);
-        int len = first.length();
-        for (String s : strs) {
-            len = Math.min(len, s.length());
-            for (int i = 0; i < len; i++) {
-                if (s.charAt(i) != first.charAt(i)) { len = i; break; }
-            }
-        }
-        return first.substring(0, len);
     }
 
     static void reapJobs() {
@@ -203,7 +60,7 @@ public class Main {
             Job j = jobTable.get(id);
             boolean done = !j.proc().isAlive();
             if (!done) {
-                try { done = j.proc().waitFor(100, java.util.concurrent.TimeUnit.MILLISECONDS); }
+                try { done = j.proc().waitFor(50, java.util.concurrent.TimeUnit.MILLISECONDS); }
                 catch (InterruptedException ignored) {}
             }
             if (done) {
@@ -450,7 +307,7 @@ public class Main {
                         Job j = jobTable.get(id);
                         boolean alive = j.proc().isAlive();
                         if (alive) {
-                            try { alive = !j.proc().waitFor(100, java.util.concurrent.TimeUnit.MILLISECONDS); }
+                            try { alive = !j.proc().waitFor(50, java.util.concurrent.TimeUnit.MILLISECONDS); }
                             catch (InterruptedException ignored) {}
                         }
                         String status = alive ? "Running" : "Done";
