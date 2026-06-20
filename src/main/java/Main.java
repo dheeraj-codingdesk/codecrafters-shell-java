@@ -10,8 +10,15 @@ public class Main {
 
     record Job(int id, Process proc, String cmd) {}
 
+    static int currentJobId = 0;
+    static int prevJobId = 0;
+
     static int allocId() {
         for (int i = 1; ; i++) if (!jobTable.containsKey(i)) return i;
+    }
+
+    static char jobMarker(int id) {
+        return id == currentJobId ? '+' : id == prevJobId ? '-' : ' ';
     }
 
     public static void main(String[] args) throws Exception {
@@ -193,8 +200,15 @@ public class Main {
         Collections.sort(done);
         for (int id : done) {
             Job j = jobTable.remove(id);
-            System.out.println("[" + id + "] Done\t\t\t\t" + j.cmd());
+            char marker = jobMarker(id);
+            System.out.printf("[%d]%c  %-24s%s%n", id, marker, "Done", j.cmd());
             System.out.flush();
+            if (id == currentJobId) {
+                currentJobId = (prevJobId != 0 && jobTable.containsKey(prevJobId)) ? prevJobId : 0;
+                prevJobId = 0;
+            } else if (id == prevJobId) {
+                prevJobId = 0;
+            }
         }
     }
 
@@ -360,6 +374,8 @@ public class Main {
             int id = allocId();
             String cmdStr = String.join(" ", cmd.args);
             jobTable.put(id, new Job(id, proc, cmdStr));
+            prevJobId = currentJobId;
+            currentJobId = id;
             System.out.println("[" + id + "] " + proc.pid());
             System.out.flush();
         } else {
@@ -419,7 +435,7 @@ public class Main {
                     for (var e : jobTable.entrySet()) {
                         Job j = e.getValue();
                         String status = j.proc().isAlive() ? "Running" : "Done";
-                        System.out.println("[" + j.id() + "] " + status + "\t\t\t\t" + j.cmd());
+                        System.out.printf("[%d]%c  %-24s%s &%n", j.id(), jobMarker(j.id()), status, j.cmd());
                     }
                 }
             }
