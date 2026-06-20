@@ -520,12 +520,10 @@ public class Main {
 
             if (BUILTINS.contains(cmd.args.get(0))) {
                 if (isLast) {
-                    if (data != null) System.out.write(data);
                     runBuiltin(cmd, System.out, System.err);
                 } else {
                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
                     PrintStream ps = new PrintStream(baos);
-                    if (data != null) ps.write(data);
                     runBuiltin(cmd, ps, System.err);
                     ps.flush();
                     data = baos.toByteArray();
