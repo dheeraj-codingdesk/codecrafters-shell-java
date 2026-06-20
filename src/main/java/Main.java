@@ -28,6 +28,9 @@ public class Main {
         boolean prevWasTab = false;
         outer:
         while (true) {
+            if (!jobTable.isEmpty()) {
+                try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+            }
             reapJobs();
             System.out.print("$ ");
             System.out.flush();
