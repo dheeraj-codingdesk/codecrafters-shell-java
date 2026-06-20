@@ -113,7 +113,11 @@ public class Main {
             System.out.flush();
         } else if (prevWasTab) {
             System.out.print('\n');
-            for (String c : completions) System.out.print(c + "  ");
+            for (String c : completions) {
+                File cf = new File(c);
+                if (!cf.isAbsolute()) cf = new File(cwd, c);
+                System.out.print(c + (cf.isDirectory() ? "/" : "") + "  ");
+            }
             System.out.print("\n$ " + buf.toString());
             System.out.flush();
         } else {
