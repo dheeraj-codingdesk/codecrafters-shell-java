@@ -194,22 +194,26 @@ public class Main {
     }
 
     static void reapJobs() {
-        List<Integer> done = new ArrayList<>();
-        for (var e : jobTable.entrySet())
-            if (!e.getValue().proc().isAlive()) done.add(e.getKey());
-        Collections.sort(done);
-        for (int id : done) {
-            Job j = jobTable.remove(id);
-            char marker = jobMarker(id);
-            System.out.printf("[%d]%c  %-24s%s%n", id, marker, "Done", j.cmd());
-            System.out.flush();
-            if (id == currentJobId) {
-                currentJobId = (prevJobId != 0 && jobTable.containsKey(prevJobId)) ? prevJobId : 0;
-                prevJobId = 0;
-            } else if (id == prevJobId) {
-                prevJobId = 0;
+        List<Integer> ids = new ArrayList<>(jobTable.keySet());
+        Collections.sort(ids);
+        int n = ids.size();
+        List<Integer> doneIds = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            int id = ids.get(i);
+            Job j = jobTable.get(id);
+            if (!j.proc().isAlive()) {
+                char marker = (i == n - 1) ? '+' : (i == n - 2) ? '-' : ' ';
+                System.out.printf("[%d]%c  %-24s%s%n", id, marker, "Done", j.cmd());
+                System.out.flush();
+                doneIds.add(id);
             }
         }
+        for (int did : doneIds) jobTable.remove(did);
+        List<Integer> rem = new ArrayList<>(jobTable.keySet());
+        Collections.sort(rem);
+        int m = rem.size();
+        currentJobId = m > 0 ? rem.get(m - 1) : 0;
+        prevJobId = m > 1 ? rem.get(m - 2) : 0;
     }
 
     static List<String> tokenize(String s) {
@@ -432,24 +436,26 @@ public class Main {
                     else System.err.println("cd: " + args.get(0) + ": No such file or directory");
                 }
                 case "jobs" -> {
+                    List<Integer> ids = new ArrayList<>(jobTable.keySet());
+                    Collections.sort(ids);
+                    int n = ids.size();
                     List<Integer> doneIds = new ArrayList<>();
-                    for (var e : jobTable.entrySet()) {
-                        Job j = e.getValue();
+                    for (int i = 0; i < n; i++) {
+                        int id = ids.get(i);
+                        Job j = jobTable.get(id);
                         boolean alive = j.proc().isAlive();
                         String status = alive ? "Running" : "Done";
                         String suffix = alive ? " &" : "";
-                        System.out.printf("[%d]%c  %-24s%s%s%n", j.id(), jobMarker(j.id()), status, j.cmd(), suffix);
-                        if (!alive) doneIds.add(j.id());
+                        char marker = (i == n - 1) ? '+' : (i == n - 2) ? '-' : ' ';
+                        System.out.printf("[%d]%c  %-24s%s%s%n", id, marker, status, j.cmd(), suffix);
+                        if (!alive) doneIds.add(id);
                     }
-                    for (int did : doneIds) {
-                        jobTable.remove(did);
-                        if (did == currentJobId) {
-                            currentJobId = (prevJobId != 0 && jobTable.containsKey(prevJobId)) ? prevJobId : 0;
-                            prevJobId = 0;
-                        } else if (did == prevJobId) {
-                            prevJobId = 0;
-                        }
-                    }
+                    for (int did : doneIds) jobTable.remove(did);
+                    List<Integer> rem = new ArrayList<>(jobTable.keySet());
+                    Collections.sort(rem);
+                    int m = rem.size();
+                    currentJobId = m > 0 ? rem.get(m - 1) : 0;
+                    prevJobId = m > 1 ? rem.get(m - 2) : 0;
                 }
             }
         } finally {
