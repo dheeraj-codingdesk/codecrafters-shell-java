@@ -95,7 +95,10 @@ public class Main {
 
         if (completions.size() == 1) {
             String full = completions.get(0);
-            String suffix = full.substring(prefix.length()) + " ";
+            String remaining = full.substring(prefix.length());
+            File cf = new File(full);
+            if (!cf.isAbsolute()) cf = new File(cwd, full);
+            String suffix = remaining + (cf.isDirectory() ? "/" : " ");
             buf.append(suffix);
             System.out.print(suffix);
             System.out.flush();
